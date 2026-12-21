@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STRIDE · Dashboard · PRIORI</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+  /* STRIDE design tokens (taken from stride.deped.gov.ph) */
+  :root{
+    --navy:#08315F; --blue:#075985; --blue600:#0284C7; --blue400:#7DD3FC; --blue100:#E0F2FE; --blue50:#F0F9FF;
+    --gold:#FBBF24; --gold-1:#FDD34D; --amber:#D97706;
+    --text:#0F172A; --muted:#64748B; --line:#BAE6FD; --line-2:#E2E8F0;
+    --gold-grad:linear-gradient(135deg,#FDD34D 0%,#FBBF24 55%,#D97706 130%);
+    /* aliases used below */
+    --brand:var(--navy); --text-2:var(--muted); --surface-2:var(--blue50);
+    --sidebar-w:252px; --header-h:64px; --drawer-w:430px;
+    font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;color:var(--text)}
+  body{background:
+      radial-gradient(900px 500px at 100% 0%, rgba(251,191,36,.22), transparent 60%),
+      radial-gradient(800px 600px at 0% 100%, rgba(125,211,252,.25), transparent 60%),
+      var(--blue50)}
+  button,input,select{font:inherit;color:inherit}
+
+  /* ---------- Header ---------- */
+  header.top{height:var(--header-h);display:flex;align-items:center;gap:16px;padding:0 18px;background:rgba(255,255,255,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);position:relative;z-index:1000}
+  .brand{display:flex;align-items:center;gap:10px;white-space:nowrap}
+  .brand img{height:38px;width:auto}
+  .brand .wordmark{display:flex;flex-direction:column;line-height:1.05}
+  .brand .wordmark b{font-size:20px;font-weight:800;color:var(--navy);letter-spacing:.5px}
+  .brand .wordmark small{font-size:10px;color:var(--muted);font-weight:600}
+  .crumb{font-size:13px;color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:8px}
+  .crumb b{background:var(--gold-grad);color:var(--navy);padding:4px 12px;border-radius:50px;font-weight:700}
+  .search{position:relative;flex:1;max-width:560px;margin-left:auto}
+  .search input{width:100%;height:40px;border-radius:50px;border:1.5px solid var(--line);padding:0 16px 0 40px;background:#fff;color:var(--text);outline:none}
+  .search input:focus{border-color:var(--blue600);box-shadow:0 0 0 3px rgba(2,132,199,.15)}
+  .search svg{position:absolute;left:14px;top:11px;width:18px;height:18px;color:var(--blue)}
+  .search .results{position:absolute;top:46px;left:0;right:0;background:#fff;color:var(--text);border-radius:14px;border:1.5px solid var(--navy);box-shadow:0 14px 34px rgba(8,49,95,.18);max-height:380px;overflow:auto;display:none}
+  .search .results.open{display:block}
+  .search .res{padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--line-2);font-weight:600;color:var(--navy);font-size:13px}
+  .search .res:hover,.search .res.active{background:var(--blue100)}
+  .search .res small{color:var(--muted);display:block;font-weight:500}
+  .menu-btn{display:none;background:none;border:0;color:var(--navy);font-size:22px;cursor:pointer}
+
+  /* ---------- Layout ---------- */
+  .app{display:flex;height:calc(100% - var(--header-h))}
+  nav.side{width:var(--sidebar-w);background:rgba(255,255,255,.9);border-right:1px solid var(--line);overflow:auto;flex:none;padding:14px 10px}
+  .side h6{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:16px 12px 6px;font-weight:700}
+  .nav-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:12px;cursor:pointer;color:var(--navy);font-size:13.5px;font-weight:600}
+  .nav-item:hover{background:var(--blue100)}
+  .nav-item.active{background:var(--navy);color:#fff;box-shadow:0 6px 16px rgba(8,49,95,.25)}
+  .nav-item.sub{padding-left:36px;font-size:12.5px;font-weight:500}
+  .nav-item .dot{width:8px;height:8px;border-radius:50%;background:var(--gold)}
+  .badge{margin-left:auto;font-size:10px;background:var(--blue100);color:var(--blue);padding:2px 8px;border-radius:50px;font-weight:700}
+  .nav-item.active .badge{background:rgba(255,255,255,.18);color:#fff}
+  main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+
+  /* ---------- Filter row (shared across tabs) ---------- */
+  .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 18px;background:rgba(255,255,255,.7);border-bottom:1px solid var(--line)}
+  .filters label{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+  .filters select{height:34px;border:1.5px solid var(--line);border-radius:50px;padding:0 12px;background:#fff;max-width:220px;color:var(--navy);font-weight:600;font-size:12.5px;text-transform:none;letter-spacing:0}
+  .filters .count{margin-left:auto;font-size:12px;color:var(--navy);font-weight:700;background:var(--blue100);padding:5px 12px;border-radius:50px}
+  .btn{height:34px;border:1.5px solid var(--line);background:#fff;border-radius:50px;padding:0 16px;cursor:pointer;color:var(--navy);font-weight:700;font-size:12.5px}
+  .btn:hover{background:var(--blue100)}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn.primary{background:var(--gold-grad);border:0;color:var(--navy);box-shadow:0 6px 16px rgba(217,119,6,.25)}
+
+  .view{display:none;flex:1;min-height:0}
+  .view.active{display:flex}
+
+  /* ---------- Map view ---------- */
+  #view-map{position:relative;overflow:hidden;padding:14px;gap:0}
+  .mapcard{flex:1;display:flex;flex-direction:column;background:#fff;border:1.5px solid var(--navy);border-radius:16px;overflow:hidden;position:relative;min-width:0}
+  .mapcard .cardhd{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
+  .mapcard .cardhd h2{margin:0;font-size:15px;color:var(--navy);font-weight:800}
+  .mapcard .cardhd p{margin:0;font-size:11px;color:var(--muted);flex-basis:100%}
+  .basemaps{display:flex;gap:6px;margin-left:auto}
+  .basemaps button{border:1.5px solid var(--line);background:#fff;color:var(--navy);border-radius:50px;padding:3px 12px;font-size:11.5px;font-weight:700;cursor:pointer}
+  .basemaps button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+  .mapbody{flex:1;position:relative;min-height:0}
+  #map{position:absolute;inset:0;background:#dfe9f2}
+  .legend{position:absolute;left:12px;bottom:24px;z-index:800;background:#fff;border:1.5px solid var(--navy);border-radius:14px;box-shadow:0 8px 20px rgba(8,49,95,.15);padding:10px 12px;font-size:12px;min-width:220px}
+  .legend h4{margin:0 0 6px;font-size:12px;color:var(--navy);font-weight:800}
+  .legend .row{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer;user-select:none;font-weight:600}
+  .legend .row.off{opacity:.35}
+  .legend .sw{width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(8,49,95,.25)}
+  .legend .n{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+  .legend small{display:block;color:var(--muted);margin-top:6px;font-size:10.5px}
+  .maptip{position:absolute;z-index:900;pointer-events:none;background:var(--navy);color:#fff;font-size:12px;padding:7px 10px;border-radius:10px;border-bottom:3px solid var(--gold);white-space:nowrap;display:none;transform:translate(12px,-50%)}
+  .loading{position:absolute;inset:0;display:grid;place-items:center;background:rgba(240,249,255,.85);z-index:950;font-size:14px;color:var(--navy);font-weight:700}
+  .leaflet-control-zoom a{color:var(--navy)!important}
+
+  /* ---------- Drawer (school profile) ---------- */
+  .drawer{position:absolute;top:0;right:0;bottom:0;width:var(--drawer-w);max-width:100%;background:#fff;z-index:850;box-shadow:-10px 0 28px rgba(8,49,95,.18);transform:translateX(105%);transition:transform .2s ease;display:flex;flex-direction:column}
+  .drawer.open{transform:none}
+  .drawer .hd{padding:14px 18px 14px;background:linear-gradient(135deg,var(--navy),var(--blue));color:#fff;border-bottom:4px solid var(--gold);position:relative}
+  .drawer .hd .eyebrow{font-size:10px;letter-spacing:1px;text-transform:uppercase;opacity:.8;font-weight:700}
+  .drawer .hd h2{margin:2px 30px 4px 0;font-size:18px;line-height:1.25;font-weight:800}
+  .drawer .hd .meta{font-size:11px;opacity:.85;text-transform:uppercase;letter-spacing:.3px;font-weight:600}
+  .drawer .close{position:absolute;right:12px;top:10px;border:0;background:rgba(255,255,255,.15);width:30px;height:30px;border-radius:50%;font-size:18px;cursor:pointer;color:#fff}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .chip{font-size:11px;padding:3px 10px;border-radius:50px;background:rgba(255,255,255,.15);color:#fff;font-weight:700}
+  .chip.tier{border:1.5px solid #fff}
+  .tabs{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .tabs button{border:1.5px solid var(--line);background:#fff;padding:5px 12px;cursor:pointer;font-size:12px;color:var(--navy);border-radius:50px;font-weight:700}
+  .tabs button.active{background:var(--navy);border-color:var(--navy);color:#fff}
+  .drawer .bd{overflow:auto;padding:14px 18px 24px;flex:1}
+  .sec{margin-bottom:18px}
+  .sec h3{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--navy);margin:0 0 8px;font-weight:800;display:flex;align-items:center;gap:8px}
+  .sec h3::before{content:"";width:4px;height:12px;border-radius:2px;background:var(--gold)}
+  dl.kv{display:grid;grid-template-columns:1fr auto;gap:7px 12px;margin:0;font-size:12.5px}
+  dl.kv dt{color:var(--muted)}
+  dl.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--navy)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:var(--blue50);border:1px solid var(--line);border-radius:12px;padding:9px 10px}
+  .stat .v{font-size:20px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+  .stat .l{font-size:10.5px;color:var(--muted);font-weight:600}
+  .note{font-size:11px;color:var(--muted);margin-top:6px}
+
+  /* Bars (shared) */
+  .bars{display:flex;flex-direction:column;gap:6px}
+  .bar{display:grid;grid-template-columns:120px 1fr 56px;align-items:center;gap:8px;font-size:12px}
+  .bar .lab{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+  .bar .track{height:12px;background:var(--blue50);border-radius:4px;overflow:hidden;display:flex;gap:2px}
+  .bar .fill{height:100%;background:var(--blue);border-radius:0 4px 4px 0;min-width:0}
+  .bar .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--navy)}
+
+  /* ---------- Content pages ---------- */
+  .page{flex:1;overflow:auto;padding:20px 22px 40px}
+  .page h1{font-size:24px;margin:0 0 4px;color:var(--navy);font-weight:800}
+  .page .lede{color:var(--muted);font-size:13px;margin:0 0 16px;max-width:900px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{background:#fff;border:1.5px solid var(--navy);border-radius:16px;padding:14px 16px;position:relative;overflow:hidden}
+  .kpi::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--gold-grad)}
+  .kpi .v{font-size:28px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+  .kpi .l{font-size:12px;color:var(--muted);font-weight:600}
+  .grid2{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+  .card{background:#fff;border:1.5px solid var(--navy);border-radius:16px;padding:16px 18px}
+  .card h2{font-size:15px;margin:0 0 2px;color:var(--navy);font-weight:800}
+  .card .sub{font-size:11.5px;color:var(--muted);margin:0 0 12px}
+  .stack{display:grid;grid-template-columns:110px 1fr 64px;align-items:center;gap:8px;font-size:12px;margin-bottom:5px}
+  .stack .track{display:flex;height:14px;gap:2px}
+  .stack .seg{height:100%}
+  .stack .seg:last-child{border-radius:0 4px 4px 0}
+  .stack .lab{color:var(--navy);font-weight:600}
+  .stack .val{text-align:right;font-variant-numeric:tabular-nums;color:var(--navy);font-weight:700}
+  .keyrow{display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--muted);margin-bottom:10px;font-weight:600}
+  .keyrow span{display:flex;align-items:center;gap:6px}
+  .keyrow i{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .vtip{position:fixed;z-index:2000;pointer-events:none;background:var(--navy);color:#fff;font-size:12px;padding:7px 10px;border-radius:10px;border-bottom:3px solid var(--gold);display:none;max-width:280px}
+  details summary{cursor:pointer;color:var(--blue);font-weight:700}
+
+  table.data{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;background:#fff}
+  table.data th{position:sticky;top:0;background:var(--navy);color:#fff;text-align:left;font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;padding:10px 8px;cursor:pointer;white-space:nowrap;z-index:1}
+  table.data th.num,table.data td.num{text-align:right}
+  table.data td{padding:8px;border-bottom:1px solid var(--line-2);font-variant-numeric:tabular-nums;color:var(--text)}
+  table.data td.school{color:var(--navy);font-weight:700}
+  table.data tbody tr{cursor:pointer}
+  table.data tbody tr:nth-child(even){background:#FAFDFF}
+  table.data tbody tr:hover{background:var(--blue100)}
+  .idpill{display:inline-block;background:var(--blue100);color:var(--blue);font-weight:800;padding:2px 8px;border-radius:50px;font-size:11px}
+  .tablewrap{border:1.5px solid var(--navy);border-radius:16px;overflow:auto;max-height:calc(100vh - 300px);background:#fff}
+  .pager{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--navy);font-weight:600}
+  .pill{display:inline-block;font-size:10.5px;padding:2px 9px;border-radius:50px;color:#fff;font-weight:700}
+
+  .empty{border:1.5px dashed var(--blue400);border-radius:16px;padding:22px;background:#fff;color:var(--muted)}
+  .empty h3{margin:0 0 6px;color:var(--navy);font-weight:800}
+  .hr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px}
+
+  @media (max-width:900px){
+    nav.side{position:fixed;top:var(--header-h);bottom:0;left:0;z-index:1200;transform:translateX(-105%);transition:transform .2s;background:#fff}
+    nav.side.open{transform:none;box-shadow:6px 0 20px rgba(8,49,95,.2)}
+    .menu-btn{display:block}
+    .crumb,.brand .wordmark small,.brand img.extra{display:none}
+    .grid2{grid-template-columns:1fr}
+    #view-map{padding:8px}
+    :root{--drawer-w:100%}
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="menu-btn" id="menuBtn" aria-label="Open menu">&#9776;</button>
+  <div class="brand"><img src="https://stride.deped.gov.ph/assets/deped_logo.png" alt="Department of Education" onerror="this.remove()"><img class="extra" src="https://stride.deped.gov.ph/assets/insighted_logo_vertical.png" alt="InsightEd" onerror="this.remove()"><div class="wordmark"><b>STRIDE</b><small>Strategic Resource Inventory for Deployment Efficiency</small></div></div>
+  <div class="crumb">Dashboard <span>›</span> <b id="crumbTitle">PRIORI · Resource Map</b></div>
+  <div class="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Search school ID, school name, or municipality…" autocomplete="off" aria-label="Search schools">
+    <div class="results" id="qres" role="listbox"></div>
+  </div>
+</header>
+
+<div class="app">
+  <nav class="side" id="side">
+    <h6>Explore</h6>
+    <button class="nav-item active" data-view="map"><span class="dot"></span>Resource Map</button>
+    <h6>Modules</h6>
+    <button class="nav-item" data-view="hr"><span class="dot"></span>Human Resource Information <span class="badge">soon</span></button>
+    <button class="nav-item" data-view="priori"><span class="dot"></span>PRIORI</button>
+    <button class="nav-item sub" data-view="masterlist">Masterlist of Projects</button>
+    <h6>About</h6>
+    <button class="nav-item" data-view="about"><span class="dot"></span>About the data</button>
+  </nav>
+
+  <main>
+    <div class="filters" id="filters">
+      <label>Region <select id="fRegion"><option value="">All regions</option></select></label>
+      <label>Division <select id="fDiv"><option value="">All divisions</option></select></label>
+      <label>School level <select id="fLevel"><option value="">All levels</option></select></label>
+      <label id="fyWrap" style="display:none">Fiscal year <select id="fFY"><option value="">FY 2023–2026</option><option value="13">FY 2023</option><option value="14">FY 2024</option><option value="15">FY 2025</option><option value="16">FY 2026</option></select></label>
+      <button class="btn" id="fReset">Reset</button>
+      <span class="count" id="fCount"></span>
+    </div>
+
+    <!-- Resource map -->
+    <section class="view active" id="view-map">
+      <div class="mapcard">
+        <div class="cardhd"><h2>Philippines School Map · PRIORI</h2>
+          <div class="basemaps" id="basemaps"><button data-b="light" class="on">Light</button><button data-b="street">Street</button><button data-b="satellite">Satellite</button><button data-b="dark">Dark</button></div>
+          <p>Every dot is a school, colored by its FY 2027 PRIORI tier. Click a school for its profile and construction data.</p></div>
+        <div class="mapbody">
+          <div id="map"></div>
+          <div class="loading" id="loading">Loading school data…</div>
+          <div class="legend" id="legend"></div>
+          <div class="maptip" id="maptip"></div>
+        </div>
+        <aside class="drawer" id="drawer" aria-live="polite"></aside>
+      </div>
+    </section>
+
+    <!-- HR -->
+    <section class="view" id="view-hr"><div class="page">
+      <h1>Human Resource Information</h1>
+      <p class="lede">Personnel complement per school. This module will be populated from the HR data feed.</p>
+      <div class="hr-grid">
+        <div class="empty"><h3>Teaching personnel</h3>Teachers by position and plantilla item, learner–teacher ratio.</div>
+        <div class="empty"><h3>Teaching-related personnel</h3>School heads, master teachers, guidance staff.</div>
+        <div class="empty"><h3>Non-teaching personnel</h3>Administrative officers, utility, security, nurses.</div>
+      </div>
+      <div class="empty">No HR dataset was included in this build. Once the source (e.g. HRIS / plantilla extract keyed by School ID) is available, it plugs into the same school profile drawer and search as the PRIORI module.</div>
+    </div></section>
+
+    <!-- PRIORI overview -->
+    <section class="view" id="view-priori"><div class="page">
+      <h1>PRIORI · Infrastructure Prioritization</h1>
+      <p class="lede">School-level infrastructure needs and the consolidated FY 2027 priority tier from the PRIORI model. Use the filters above to narrow by region, division, or school level. Click any school on the map to see its full profile.</p>
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2">
+        <div class="card"><h2>Priority tier by region</h2><p class="sub">Share of schools in each consolidated FY 2027 tier</p><div class="keyrow" id="tierKey"></div><div id="regionChart"></div>
+          <details style="margin-top:10px;font-size:12px"><summary>Show as table</summary><div id="regionTable" style="overflow:auto"></div></details></div>
+        <div class="card"><h2>Primary recommended package</h2><p class="sub">Number of schools by best-fit BEFF program</p><div id="pkgChart" class="bars"></div></div>
+      </div>
+    </div></section>
+
+    <!-- Masterlist -->
+    <section class="view" id="view-masterlist"><div class="page">
+      <h1>Masterlist of Projects</h1>
+      <p class="lede">Schools with programmed classroom (CL) projects, FY 2023–2026, with remaining unaddressed shortage after the pipeline. Click a row to open the school on the map. The global search also filters this list.</p>
+      <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center">
+        <span id="mlCount" style="font-size:13px;color:var(--text-2)"></span>
+        <button class="btn primary" id="mlExport" style="margin-left:auto">Download CSV</button>
+      </div>
+      <div class="tablewrap"><table class="data" id="mlTable"><thead></thead><tbody></tbody></table></div>
+      <div class="pager"><button class="btn" id="pgPrev">‹ Prev</button><span id="pgInfo"></span><button class="btn" id="pgNext">Next ›</button></div>
+    </div></section>
+
+    <!-- About -->
+    <section class="view" id="view-about"><div class="page">
+      <h1>About the data</h1>
+      <p class="lede" id="aboutText"></p>
+      <div class="card"><h2>Notes</h2>
+        <ul style="font-size:13px;color:var(--text-2);line-height:1.6">
+          <li>Schools without valid coordinates are searchable and listed, but not plotted on the map.</li>
+          <li>Records whose PRIORI score could not be computed in the source workbook are shown as <b>Under validation</b>.</li>
+          <li>Indicators are as submitted by schools and validated by EFD; figures may change as validation continues.</li>
+        </ul>
+      </div>
+    </div></section>
+  </main>
+</div>
+<div class="vtip" id="vtip"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data/schools.js"></script>
+<script>
+(() => {
+'use strict';
+const META = window.PRIORI_META, RAW = window.PRIORI_ROWS;
+const C = Object.fromEntries(META.cols.map((c,i)=>[c,i]));
+const fmt = n => n==null ? '—' : Number(n).toLocaleString('en-PH');
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+/* ---------- Tiers ---------- */
+const TIERS = [
+  {code:1,label:'Tier 1 · Critical',  sub:'score ≥ 75',   color:'#08315F'},
+  {code:2,label:'Tier 2 · High',      sub:'50 – 74.99',   color:'#075985'},
+  {code:3,label:'Tier 3 · Moderate',  sub:'25 – 49.99',   color:'#0284C7'},
+  {code:4,label:'Tier 4 · Low',       sub:'0 – 24.99',    color:'#38BDF8'},
+  {code:0,label:'Hold · Zero need',   sub:'Stage 1 gate', color:'#94A3B8'},
+  {code:-1,label:'Under validation',  sub:'score not computed', color:'#CBD5E1'},
+];
+const TIER = Object.fromEntries(TIERS.map(t=>[t.code,t]));
+const tierOn = new Set(TIERS.map(t=>t.code));
+
+/* ---------- School records ---------- */
+const S = RAW.map(r => ({
+  id:r[C.id], name:r[C.name], lat:r[C.lat], lon:r[C.lon],
+  lvl:r[C.lvl], reg:r[C.reg], div:r[C.div], muni:r[C.muni],
+  tier:r[C.tier], pkg:r[C.pkg], score:r[C.score], enrol:r[C.enrol], net:r[C.net],
+  cl:[r[C.cl23],r[C.cl24],r[C.cl25],r[C.cl26]], newcon:r[C.newcon], noncl:r[C.noncl],
+  _s:(r[C.id]+' '+r[C.name]+' '+META.munis[r[C.muni]]).toLowerCase()
+}));
+S.forEach(s => s.clTot = s.cl[0]+s.cl[1]+s.cl[2]+s.cl[3]);
+const byId = new Map(S.map(s=>[String(s.id), s]));
+
+/* ---------- Filters (shared by every tab) ---------- */
+const F = {reg:'', div:'', lvl:'', fy:''};
+const divsByReg = {};
+S.forEach(s => (divsByReg[s.reg] ||= new Set()).add(s.div));
+META.regions.forEach((r,i)=> divsByReg[i] && $('fRegion').add(new Option(r,i)));
+META.levels.forEach((l,i)=> $('fLevel').add(new Option(l,i)));
+function fillDivs(){
+  const sel=$('fDiv'); sel.length=1;
+  const ids = F.reg==='' ? META.divisions.map((_,i)=>i) : [...divsByReg[F.reg]];
+  ids.sort((a,b)=>META.divisions[a].localeCompare(META.divisions[b])).forEach(i=>sel.add(new Option(META.divisions[i],i)));
+}
+fillDivs();
+const passes = s => (F.reg===''||s.reg==F.reg) && (F.div===''||s.div==F.div) && (F.lvl===''||s.lvl==F.lvl);
+let filtered = S;
+function applyFilters(){
+  filtered = S.filter(passes);
+  $('fCount').textContent = fmt(filtered.length)+' schools';
+  dots.rebuild(); renderLegend(); if (view==='priori') renderOverview(); if (view==='masterlist') renderMasterlist(true);
+  zoomToFilter();
+}
+$('fRegion').onchange = e => { F.reg=e.target.value; F.div=''; fillDivs(); applyFilters(); };
+$('fDiv').onchange = e => { F.div=e.target.value; applyFilters(); };
+$('fLevel').onchange = e => { F.lvl=e.target.value; applyFilters(); };
+$('fFY').onchange = e => { F.fy=e.target.value; renderMasterlist(true); };
+$('fReset').onclick = () => { F.reg=F.div=F.lvl=F.fy=''; $('fRegion').value=$('fLevel').value=$('fFY').value=''; fillDivs(); tierOn.clear(); TIERS.forEach(t=>tierOn.add(t.code)); $('q').value=''; query=''; applyFilters(); };
+
+/* ---------- Map ---------- */
+const PH_BOUNDS = L.latLngBounds([4.4,116.8],[21.2,126.8]);
+const map = L.map('map',{zoomControl:true, minZoom:5, maxZoom:16, maxBounds:PH_BOUNDS.pad(0.4), preferCanvas:true}).fitBounds(PH_BOUNDS);
+// Basemaps (same choices as STRIDE's SDO map). Swap for DepEd/DICT's own tile service in production.
+const ESRI = n => 'https://server.arcgisonline.com/ArcGIS/rest/services/'+n+'/MapServer/tile/{z}/{y}/{x}';
+const BASEMAPS = {
+  light:     L.tileLayer(ESRI('Canvas/World_Light_Gray_Base'), {maxZoom:16, attribution:'Tiles &copy; Esri'}),
+  street:    L.tileLayer(ESRI('World_Street_Map'),             {maxZoom:16, attribution:'Tiles &copy; Esri'}),
+  satellite: L.tileLayer(ESRI('World_Imagery'),                {maxZoom:16, attribution:'Tiles &copy; Esri, Maxar, Earthstar Geographics'}),
+  dark:      L.tileLayer(ESRI('Canvas/World_Dark_Gray_Base'),  {maxZoom:16, attribution:'Tiles &copy; Esri'}),
+};
+let basemap = 'light'; BASEMAPS.light.addTo(map);
+document.querySelectorAll('#basemaps button').forEach(b => b.onclick = () => {
+  map.removeLayer(BASEMAPS[basemap]); basemap = b.dataset.b; BASEMAPS[basemap].addTo(map);
+  document.querySelectorAll('#basemaps button').forEach(x => x.classList.toggle('on', x===b));
+  dots.draw();
+});
+
+/* Canvas dot layer: draws all schools in one pass, far faster than 48k DOM markers. */
+const dots = (() => {
+  const geo = S.filter(s=>s.lat!=null);
+  geo.forEach(s => { const p = map.project([s.lat,s.lon],0); s.px=p.x; s.py=p.y; });
+  const drawOrder = [-1,0,4,3,2,1]; // critical drawn last (on top)
+  let vis = [], selected = null, hovered = null;
+  const canvas = L.DomUtil.create('canvas','',map.getContainer());
+  Object.assign(canvas.style,{position:'absolute',left:0,top:0,zIndex:450,pointerEvents:'none'});
+  const ctx = canvas.getContext('2d');
+  const radius = () => { const z=map.getZoom(); return z<=5?1.4: z<=6?1.8: z<=7?2.4: z<=8?3.2: z<=10?4.2:5.5; };
+  function rebuild(){
+    const keep = new Set(filtered);
+    vis = geo.filter(s => keep.has(s) && tierOn.has(s.tier))
+             .sort((a,b)=>drawOrder.indexOf(a.tier)-drawOrder.indexOf(b.tier));
+    draw();
+  }
+  function pt(s){ const sc=Math.pow(2,map.getZoom()), o=map.getPixelBounds().min; return [s.px*sc-o.x, s.py*sc-o.y]; }
+  function draw(){
+    const size = map.getSize(), dpr = window.devicePixelRatio||1;
+    if (canvas.width!==size.x*dpr || canvas.height!==size.y*dpr){ canvas.width=size.x*dpr; canvas.height=size.y*dpr; canvas.style.width=size.x+'px'; canvas.style.height=size.y+'px'; }
+    ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,size.x,size.y);
+    const sc=Math.pow(2,map.getZoom()), o=map.getPixelBounds().min, r=radius()+(basemap==='light'?0:.6), ring=r>=3||basemap!=='light';
+    let cur=null;
+    for (const s of vis){
+      const x=s.px*sc-o.x, y=s.py*sc-o.y;
+      if (x<-6||y<-6||x>size.x+6||y>size.y+6) continue;
+      if (cur!==s.tier){ cur=s.tier; ctx.fillStyle=TIER[s.tier].color; }
+      ctx.beginPath(); ctx.arc(x,y,r,0,6.2832);
+      ctx.fill();
+      if (ring){ ctx.lineWidth=r>=3?1:.8; ctx.strokeStyle='#fff'; ctx.stroke(); }
+    }
+    for (const [s,col,w] of [[hovered,basemap==='light'?'#08315F':'#fff',2],[selected,'#FBBF24',3]]){
+      if (!s || s.lat==null) continue; const [x,y]=pt(s);
+      ctx.beginPath(); ctx.arc(x,y,Math.max(r+4,7),0,6.2832); ctx.lineWidth=w; ctx.strokeStyle=col; ctx.stroke();
+    }
+  }
+  function hit(cp){
+    const sc=Math.pow(2,map.getZoom()), o=map.getPixelBounds().min, lim=Math.pow(radius()+5,2);
+    let best=null, bd=lim;
+    for (let i=vis.length-1;i>=0;i--){ const s=vis[i]; const dx=s.px*sc-o.x-cp.x, dy=s.py*sc-o.y-cp.y, d=dx*dx+dy*dy; if (d<bd){bd=d;best=s;} }
+    return best;
+  }
+  map.on('move zoomend resize viewreset', draw);
+  map.on('zoomstart', ()=>canvas.style.opacity=0); map.on('zoomend', ()=>canvas.style.opacity=1);
+  let raf=0;
+  map.on('mousemove', e => { if (raf) return; raf=requestAnimationFrame(()=>{ raf=0;
+    const s=hit(e.containerPoint), tip=$('maptip');
+    map.getContainer().style.cursor = s?'pointer':'';
+    if (s!==hovered){ hovered=s; draw(); }
+    if (s){ tip.style.display='block'; tip.style.left=e.containerPoint.x+'px'; tip.style.top=e.containerPoint.y+'px';
+      tip.innerHTML='<b>'+esc(s.name)+'</b><br>'+esc(TIER[s.tier].label)+(s.score!=null?' · score '+s.score.toFixed(1):''); }
+    else tip.style.display='none';
+  });});
+  map.on('mouseout', ()=>{ hovered=null; $('maptip').style.display='none'; draw(); });
+  map.on('click', e => { const s=hit(e.containerPoint); if (s) openSchool(s,false); });
+  return {rebuild, draw, select(s){ selected=s; draw(); }, count:()=>vis.length, geoCount:geo.length};
+})();
+
+function zoomToFilter(){
+  if (F.reg===''&&F.div===''){ map.fitBounds(PH_BOUNDS); return; }
+  const pts = filtered.filter(s=>s.lat!=null).map(s=>[s.lat,s.lon]);
+  if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.05), {maxZoom:11});
+}
+
+function renderLegend(){
+  const counts={}; filtered.forEach(s=>counts[s.tier]=(counts[s.tier]||0)+1);
+  $('legend').innerHTML = '<h4>FY 2027 PRIORI tier</h4>' + TIERS.map(t =>
+    `<div class="row ${tierOn.has(t.code)?'':'off'}" data-t="${t.code}" role="checkbox" aria-checked="${tierOn.has(t.code)}" tabindex="0">
+      <span class="sw" style="background:${t.color}"></span>${t.label}<span class="n">${fmt(counts[t.code]||0)}</span></div>`).join('')
+    + `<small>Click a tier to show/hide · ${fmt(S.length-dots.geoCount)} schools lack coordinates</small>`;
+  $('legend').querySelectorAll('.row').forEach(el => el.onclick = () => {
+    const t=+el.dataset.t; tierOn.has(t)?tierOn.delete(t):tierOn.add(t); dots.rebuild(); renderLegend();
+  });
+}
+
+/* ---------- Detail chunks (lazy-loaded per school, works from file:// too) ---------- */
+const chunkCache = {}, chunkWait = {};
+window.__prioriChunk = (k,obj) => { chunkCache[k]=obj; (chunkWait[k]||[]).forEach(f=>f()); delete chunkWait[k]; };
+function loadDetail(id){
+  const k = /^\d+$/.test(String(id)) ? Number(id) % 256 : 'x';
+  if (chunkCache[k]) return Promise.resolve(chunkCache[k][String(id)]);
+  return new Promise((res,rej) => {
+    const first = !chunkWait[k]; (chunkWait[k] ||= []).push(()=>res(chunkCache[k][String(id)]));
+    if (first){ const sc=document.createElement('script'); sc.src='data/detail/d'+k+'.js'; sc.onerror=rej; document.head.appendChild(sc); }
+  });
+}
+
+/* ---------- School drawer ---------- */
+let current=null, dTab='profile';
+const POWER = v => v==null?'—': v>=1?'Off-grid': v>=0.6?'Unstable grid':'On-grid';
+const TRANS = v => v==null?'—': v>=1?'Boat': v>=0.8?'Hiking / walking': v>=0.6?'Pedicab / biking': v>=0.3?'Tricycle / motorcycle':'4-wheel vehicle';
+const YN = v => v==null?'—': v?'Yes':'No';
+const pct = v => v==null?'—': (v<=1? (v*100).toFixed(0): Number(v).toFixed(0))+'%';
+const GRADE_LABEL = {K:'Kinder',SNED:'SNED (self-cont.)',G11:'Grade 11',G12:'Grade 12'};
+async function openSchool(s, fly=true){
+  current=s; dots.select(s); dTab = dTab||'profile';
+  if (view!=='map') setView('map');
+  const d=$('drawer'); d.classList.add('open');
+  if (s.lat!=null && map.getSize().x>0){ // keep the school visible to the left of the drawer
+    const z = fly ? Math.max(map.getZoom(),13) : map.getZoom(), w = map.getSize().x;
+    const off = d.offsetWidth < w ? d.offsetWidth/2 : 0;
+    const c = map.unproject(map.project([s.lat,s.lon],z).add([off,0]), z);
+    fly ? map.flyTo(c, z, {duration:.8}) : map.panTo(c);
+  }
+  d.innerHTML = drawerHead(s) + '<div class="bd">Loading…</div>';
+  let det; try { det = await loadDetail(s.id); } catch(e){ det=null; }
+  if (current!==s) return;
+  s._d = det || {};
+  renderDrawer();
+}
+function drawerHead(s){
+  const t=TIER[s.tier];
+  return `<div class="hd"><button class="close" aria-label="Close" onclick="document.getElementById('drawer').classList.remove('open')">×</button>
+    <div class="eyebrow">School ID ${esc(s.id)}</div>
+    <h2>${esc(s.name)}</h2>
+    <div class="meta">${esc(META.munis[s.muni])} · ${esc(META.divisions[s.div])} · ${esc(META.regions[s.reg])}</div>
+    <div class="chips"><span class="chip tier" style="background:${t.color};${s.tier<=0?'color:#0F172A':''}">${t.label}</span><span class="chip">${esc(META.levels[s.lvl])}</span>${s.score!=null?`<span class="chip">PRIORI score ${s.score.toFixed(1)}</span>`:''}</div>
+  </div>
+  <div class="tabs">${[['profile','School profile'],['infra','Construction & facilities'],['priori','PRIORI']].map(([k,l])=>`<button data-tab="${k}" class="${dTab===k?'active':''}">${l}</button>`).join('')}</div>`;
+}
+function renderDrawer(){
+  const s=current, d=s._d, el=$('drawer');
+  el.innerHTML = drawerHead(s) + '<div class="bd">'+ ({profile:tabProfile, infra:tabInfra, priori:tabPriori}[dTab])(s,d) +'</div>';
+  el.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{ dTab=b.dataset.tab; renderDrawer(); });
+}
+function kv(pairs){ return '<dl class="kv">'+pairs.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')+'</dl>'; }
+function tabProfile(s,d){
+  const g = d.g||{}, keys=Object.keys(g), max=Math.max(1,...keys.map(k=>g[k][0]));
+  const totalClasses = keys.reduce((a,k)=>a+g[k][1],0);
+  return `<div class="sec"><div class="stats">
+      <div class="stat"><div class="v">${fmt(s.enrol)}</div><div class="l">Learners (BOSY)</div></div>
+      <div class="stat"><div class="v">${fmt(totalClasses)}</div><div class="l">Organized classes</div></div>
+      <div class="stat"><div class="v">${d.avg!=null?Number(d.avg).toFixed(1):'—'}</div><div class="l">Avg class size</div></div></div></div>
+    <div class="sec"><h3>Location</h3>${kv([['Region',esc(META.regions[s.reg])],['Division / SDO',esc(META.divisions[s.div])],['Legislative district',esc(d.dist||'—')],['Municipality / city',esc(META.munis[s.muni])],['LGU income class',esc(d.inc||'—')],['Coordinates',s.lat!=null?s.lat.toFixed(3)+', '+s.lon.toFixed(3):'Not available']])}</div>
+    <div class="sec"><h3>Enrolment by grade level</h3>${keys.length? '<div class="bars">'+keys.map(k=>`
+      <div class="bar" title="${esc(GRADE_LABEL[k]||k.replace('G','Grade '))}: ${g[k][0]} learners, ${g[k][1]} classes, ${esc(g[k][2]||'')}"><span class="lab">${esc(GRADE_LABEL[k]||k.replace('G','Grade '))}</span><span class="track"><span class="fill" style="width:${g[k][0]/max*100}%"></span></span><span class="val">${fmt(g[k][0])}</span></div>`).join('')+'</div>' : '<div class="note">No grade-level enrolment reported.</div>'}</div>
+    <div class="sec"><h3>Class size & shifting</h3>${kv([['Standard class-size range',esc(d.stdr||'—')],['Compliance',esc(d.comp||'—')],['Peak shift mode',d.shift?d.shift+'-shift':'—'],['Grades on shifting',fmt(d.shiftg)],['Multigrade classes',YN(d.mg)],['Learners with disabilities hosted',fmt(d.sned)],['IP learners',pct(d.ip)]])}</div>`;
+}
+function tabInfra(s,d){
+  return `<div class="sec"><div class="stats">
+      <div class="stat"><div class="v">${fmt(d.rooms)}</div><div class="l">Usable classrooms</div></div>
+      <div class="stat"><div class="v">${fmt(d.req)}</div><div class="l">Classrooms required</div></div>
+      <div class="stat"><div class="v">${fmt(d.net)}</div><div class="l">Net shortage after pipeline</div></div></div>
+      <div class="note">${esc(d.res||'')}</div></div>
+    <div class="sec"><h3>Classroom construction pipeline</h3>${kv([['FY 2023',fmt(s.cl[0])],['FY 2024',fmt(s.cl[1])],['FY 2025',fmt(s.cl[2])],['FY 2026',fmt(s.cl[3])],['<b>Total programmed CL (2023–2026)</b>','<b>'+fmt(s.clTot)+'</b>'],['Gross classroom shortage',fmt(d.gross)],['Active non-classroom project',YN(s.noncl)]])}</div>
+    <div class="sec"><h3>Building condition (NSBI)</h3>${kv([['Total rooms inventoried',fmt(d.nsbi)],['Officially condemned',fmt(d.condO)],['Unofficially condemned (unsafe)',fmt(d.condU)],['Needing major repair',fmt(d.maj)],['Needing minor repair',fmt(d.min)],['Makeshift / non-standard',fmt(d.mk)],['Gabaldon / heritage building',YN(d.gab)]])}</div>
+    <div class="sec"><h3>Utilities & sanitation</h3>${kv([['Power supply',POWER(d.pwr)],['Water supply readiness',d.wat==null?'—':pct(d.wat)],['Functional toilet bowls',fmt(d.toil)],['Toilet / plumbing rehab needed',YN(d.toilR)],['Serviceable learner seats',fmt(d.seats)],['Seat deficit',fmt(d.seatdef)]])}</div>
+    <div class="sec"><h3>Hazards & access</h3>${kv([['Multi-hazard exposure (0–1)',d.haz??'—'],['Calamity incidents (5 SY)',fmt(d.radar)],['Designated evacuation center',YN(d.evac)],['Unrepaired calamity damage',YN(d.unrep)],['Travel time from town center',d.travel!=null?d.travel+' min':'—'],['Transport mode',TRANS(d.trans)],['Distance to nearest RHU',d.rhu!=null?d.rhu+' km':'—']])}</div>`;
+}
+function tabPriori(s,d){
+  const p=d.pap||{}, keys=Object.keys(p);
+  return `<div class="sec">${kv([['Consolidated FY 2027 tier',TIER[s.tier].label],['Peak PRIORI score',s.score!=null?s.score.toFixed(2):'—'],['Primary recommended package',esc(META.packages[s.pkg])],['Co-packaged needs',esc(d.co||'—')]])}</div>
+    <div class="sec"><h3>Score by program (0–100)</h3><div class="bars">${keys.map(k=>`
+      <div class="bar"><span class="lab">${esc(k)}</span><span class="track"><span class="fill" style="width:${Math.max(0,Math.min(100,p[k]||0))}%;background:${p[k]>=75?'#08315F':p[k]>=50?'#075985':'#0284C7'}"></span></span><span class="val">${p[k]==null?'—':Number(p[k]).toFixed(1)}</span></div>`).join('')}</div>
+      <div class="note">Higher score = higher need for that program. Tier thresholds: ≥75 Critical, 50–74.99 High, 25–49.99 Moderate.</div></div>`;
+}
+
+/* ---------- PRIORI overview ---------- */
+const vtip=$('vtip');
+document.addEventListener('mousemove', e => { const t=e.target.closest&&e.target.closest('[data-tip]');
+  if (t){ vtip.style.display='block'; vtip.innerHTML=t.dataset.tip; vtip.style.left=(e.clientX+12)+'px'; vtip.style.top=(e.clientY+12)+'px'; } else vtip.style.display='none'; });
+function renderOverview(){
+  const f=filtered, sum=(a,k)=>a.reduce((x,s)=>x+(typeof k==='function'?k(s):s[k]||0),0);
+  const t1=f.filter(s=>s.tier===1).length;
+  $('kpis').innerHTML = [
+    [fmt(f.length),'Schools assessed'],
+    [fmt(t1),'Tier 1 · Critical schools'],
+    [fmt(sum(f,s=>s.net>0?s.net:0)),'Net unaddressed classroom shortage'],
+    [fmt(sum(f,'clTot')),'Classrooms programmed FY 2023–2026'],
+    [fmt(f.filter(s=>s.newcon>0).length),'Schools with new-construction need'],
+  ].map(([v,l])=>`<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  const tiers=TIERS;
+  $('tierKey').innerHTML = tiers.map(t=>`<span><i style="background:${t.color}"></i>${t.label}</span>`).join('');
+  // group by region (or by division when a region is selected)
+  const keyOf = F.reg===''? s=>s.reg : s=>s.div, nameOf = F.reg===''? i=>META.regions[i] : i=>META.divisions[i];
+  const groups=new Map(); f.forEach(s=>{ const k=keyOf(s); if(!groups.has(k)) groups.set(k,{}); const g=groups.get(k); g[s.tier]=(g[s.tier]||0)+1; });
+  const order=[...groups.keys()].sort((a,b)=> F.reg===''? a-b : nameOf(a).localeCompare(nameOf(b)));
+  $('regionChart').innerHTML = order.map(k=>{ const g=groups.get(k), n=tiers.reduce((a,t)=>a+(g[t.code]||0),0);
+    return `<div class="stack"><span class="lab">${esc(nameOf(k))}</span><span class="track">${tiers.map(t=>g[t.code]?`<span class="seg" style="width:${g[t.code]/n*100}%;background:${t.color}" data-tip="<b>${esc(nameOf(k))}</b><br>${t.label}: ${fmt(g[t.code])} (${(g[t.code]/n*100).toFixed(1)}%)"></span>`:'').join('')}</span><span class="val">${fmt(n)}</span></div>`; }).join('');
+  $('regionTable').innerHTML = `<table class="data"><thead><tr><th>${F.reg===''?'Region':'Division'}</th>${tiers.map(t=>`<th class="num">${t.label}</th>`).join('')}</tr></thead><tbody>${order.map(k=>{const g=groups.get(k);return `<tr><td>${esc(nameOf(k))}</td>${tiers.map(t=>`<td class="num">${fmt(g[t.code]||0)}</td>`).join('')}</tr>`;}).join('')}</tbody></table>`;
+  const pk={}; f.forEach(s=>pk[s.pkg]=(pk[s.pkg]||0)+1);
+  const rows=Object.entries(pk).sort((a,b)=>b[1]-a[1]), max=Math.max(1,...rows.map(r=>r[1]));
+  $('pkgChart').innerHTML = rows.map(([k,n])=>{ const name=META.packages[k].replace(/^PAP-[^:]+:\s*/,''); return `<div class="bar" data-tip="<b>${esc(META.packages[k])}</b><br>${fmt(n)} schools"><span class="lab" style="width:auto">${esc(name)}</span><span class="track"><span class="fill" style="width:${n/max*100}%"></span></span><span class="val">${fmt(n)}</span></div>`; }).join('');
+  $('pkgChart').querySelectorAll('.bar').forEach(b=>b.style.gridTemplateColumns='170px 1fr 56px');
+}
+
+/* ---------- Masterlist ---------- */
+const ML_COLS = [
+  ['id','School ID',false],['name','School',false],['reg','Region',false],['div','Division',false],
+  ['cl0','FY 2023',true],['cl1','FY 2024',true],['cl2','FY 2025',true],['cl3','FY 2026',true],['clTot','Total CL',true],
+  ['net','Net shortage',true],['tier','FY 2027 tier',false],
+];
+let mlRows=[], mlSort={k:'clTot',dir:-1}, page=0; const PAGE=100;
+const mlVal=(s,k)=> k.startsWith('cl')&&k!=='clTot'? s.cl[+k[2]] : k==='reg'?META.regions[s.reg] : k==='div'?META.divisions[s.div] : s[k];
+function renderMasterlist(reset){
+  if (reset) page=0;
+  const fy = F.fy===''? null : +F.fy-13;
+  mlRows = filtered.filter(s => (fy==null? s.clTot>0 : s.cl[fy]>0) && (!query || s._s.includes(query)));
+  const {k,dir}=mlSort;
+  mlRows.sort((a,b)=>{ const x=mlVal(a,k), y=mlVal(b,k); return (typeof x==='number'&&typeof y==='number')? (x-y)*dir : String(x??'').localeCompare(String(y??''))*dir; });
+  const totCL = mlRows.reduce((a,s)=>a+(fy==null?s.clTot:s.cl[fy]),0);
+  $('mlCount').textContent = `${fmt(mlRows.length)} school${mlRows.length===1?'':'s'} · ${fmt(totCL)} classroom${totCL===1?'':'s'} programmed${query?` · matching “${query}”`:''}`;
+  $('mlTable').tHead.innerHTML = '<tr>'+ML_COLS.map(([k,l,n])=>`<th class="${n?'num':''}" data-k="${k}">${l}${mlSort.k===k?(mlSort.dir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr>';
+  $('mlTable').tHead.querySelectorAll('th').forEach(th=>th.onclick=()=>{ const k=th.dataset.k; mlSort = {k, dir: mlSort.k===k? -mlSort.dir : (ML_COLS.find(c=>c[0]===k)[2]?-1:1)}; renderMasterlist(true); });
+  const slice = mlRows.slice(page*PAGE,(page+1)*PAGE);
+  $('mlTable').tBodies[0].innerHTML = slice.map(s=>`<tr data-id="${esc(s.id)}"><td><span class="idpill">${esc(s.id)}</span></td><td class="school">${esc(s.name)}</td><td>${esc(META.regions[s.reg])}</td><td>${esc(META.divisions[s.div])}</td>${s.cl.map(v=>`<td class="num">${v||''}</td>`).join('')}<td class="num"><b>${fmt(s.clTot)}</b></td><td class="num">${fmt(s.net)}</td><td><span class="pill" style="background:${TIER[s.tier].color};${s.tier<=0?'color:#0F172A':''}">${TIER[s.tier].label}</span></td></tr>`).join('') || `<tr><td colspan="11" style="padding:20px;color:var(--text-2)">No projects match the current filters.</td></tr>`;
+  $('mlTable').tBodies[0].querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>openSchool(byId.get(tr.dataset.id)));
+  const pages=Math.max(1,Math.ceil(mlRows.length/PAGE));
+  $('pgInfo').textContent=`Page ${page+1} of ${fmt(pages)}`; $('pgPrev').disabled=page===0; $('pgNext').disabled=page>=pages-1;
+}
+$('pgPrev').onclick=()=>{ page--; renderMasterlist(); }; $('pgNext').onclick=()=>{ page++; renderMasterlist(); };
+$('mlExport').onclick=()=>{
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['School ID','School','Region','Division','Municipality','FY2023 CL','FY2024 CL','FY2025 CL','FY2026 CL','Total CL','Net shortage','FY2027 tier','Recommended package'].map(q).join(',')]
+    .concat(mlRows.map(s=>[s.id,s.name,META.regions[s.reg],META.divisions[s.div],META.munis[s.muni],...s.cl,s.clTot,s.net,TIER[s.tier].label,META.packages[s.pkg]].map(q).join(',')));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'})); a.download='priori_masterlist_of_projects.csv'; a.click(); URL.revokeObjectURL(a.href);
+};
+
+/* ---------- Global search (available on every tab) ---------- */
+let query='', qActive=-1, qHits=[];
+function runSearch(){
+  const q=$('q').value.trim().toLowerCase(); query=q;
+  if (view==='masterlist') renderMasterlist(true);
+  const box=$('qres');
+  if (q.length<2){ box.classList.remove('open'); return; }
+  qHits=[]; for (const s of S){ if (s._s.includes(q)){ qHits.push(s); if (qHits.length>=12) break; } }
+  const exact=byId.get(q); if (exact && !qHits.includes(exact)) qHits.unshift(exact);
+  qActive=-1;
+  box.innerHTML = qHits.length ? qHits.map((s,i)=>`<div class="res" data-i="${i}" role="option">${esc(s.name)}<small>${esc(s.id)} · ${esc(META.munis[s.muni])}, ${esc(META.regions[s.reg])}${s.lat==null?' · no coordinates':''}</small></div>`).join('') : '<div class="res"><small>No schools found</small></div>';
+  box.classList.add('open');
+  box.querySelectorAll('.res[data-i]').forEach(el=>el.onmousedown=()=>pick(+el.dataset.i));
+}
+function pick(i){ const s=qHits[i]; if (!s) return; $('qres').classList.remove('open'); $('q').blur(); openSchool(s); }
+$('q').addEventListener('input', runSearch);
+$('q').addEventListener('focus', ()=>{ if ($('q').value.trim().length>=2) runSearch(); });
+$('q').addEventListener('blur', ()=>setTimeout(()=>$('qres').classList.remove('open'),150));
+$('q').addEventListener('keydown', e=>{
+  const els=[...$('qres').querySelectorAll('.res[data-i]')];
+  if (e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); qActive=Math.max(0,Math.min(els.length-1,qActive+(e.key==='ArrowDown'?1:-1))); els.forEach((el,i)=>el.classList.toggle('active',i===qActive)); }
+  if (e.key==='Enter'){ pick(qActive<0?0:qActive); }
+  if (e.key==='Escape'){ $('qres').classList.remove('open'); }
+});
+
+/* ---------- Navigation ---------- */
+let view='map';
+const TITLES={map:'PRIORI · Resource Map',hr:'Human Resource Information',priori:'PRIORI · Overview',masterlist:'PRIORI · Masterlist of Projects',about:'About the data'};
+function setView(v){
+  view=v;
+  document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active', el.id==='view-'+v));
+  document.querySelectorAll('.nav-item').forEach(el=>el.classList.toggle('active', el.dataset.view===v));
+  $('crumbTitle').textContent=TITLES[v];
+  $('filters').style.display = (v==='hr'||v==='about')?'none':'flex';
+  $('fyWrap').style.display = v==='masterlist'?'flex':'none';
+  if (v==='map'){ map.invalidateSize({pan:false}); dots.draw(); }
+  if (v==='priori') renderOverview();
+  if (v==='masterlist') renderMasterlist(true);
+  $('side').classList.remove('open');
+  history.replaceState(null,'','#'+v);
+}
+document.querySelectorAll('.nav-item').forEach(el=>el.onclick=()=>setView(el.dataset.view));
+$('menuBtn').onclick=()=>$('side').classList.toggle('open');
+$('aboutText').textContent = 'Source: '+META.source+'. '+fmt(S.length)+' schools; '+fmt(dots.geoCount)+' with valid coordinates.';
+
+applyFilters();
+$('loading').remove();
+const start=location.hash.slice(1); if (TITLES[start]) setView(start);
+})();
+</script>
+</body>
