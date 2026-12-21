@@ -2,6 +2,8 @@
 
 Interactive dashboard of Philippine public schools showing FY 2027 PRIORI infrastructure priority tiers. It is part of STRIDE (Strategic Resource Inventory for Deployment Efficiency) and covers 48,825 schools.
 
+**Live site:** <https://imkleinthedeveloper.github.io/STRIDE-PRIORI-Dashboard/>
+
 ## Features
 
 - **Resource Map**: every school with valid coordinates, colored by priority tier, with light, street, satellite and dark basemaps.
